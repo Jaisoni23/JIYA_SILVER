@@ -29,6 +29,10 @@ class StorefrontAPITests(TestCase):
         )
         self.client.force_authenticate(self.user)
 
+    def test_root_redirects_to_admin(self):
+        response = self.client.get("/")
+        self.assertRedirects(response, "/admin/", fetch_redirect_response=False)
+
     def test_email_registration_and_login(self):
         self.client.force_authenticate(user=None)
         response = self.client.post(
@@ -165,3 +169,38 @@ class StorefrontAPITests(TestCase):
             format="json",
         )
         self.assertEqual(response.status_code, 401)
+
+    def test_product_search_matches_name_sku_description_and_category(self):
+        pendant = Product.objects.create(
+            category=self.category,
+            name="Moon pendant",
+            sku="PENDANT-001",
+            description="A delicate everyday necklace",
+            net_weight_grams=Decimal("3.00"),
+            stock_quantity=2,
+            manual_price=Decimal("900.00"),
+        )
+
+        for term in ("moon", "PENDANT-001", "delicate", "Rings"):
+            with self.subTest(term=term):
+                response = self.client.get("/api/products/", {"search": term})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(
+                    {item["id"] for item in response.data},
+                    {self.product.id, pendant.id} if term == "Rings" else {pendant.id},
+                )
+
+        category_response = self.client.get(
+            "/api/products/", {"category": self.category.slug}
+        )
+        self.assertEqual(category_response.status_code, 200)
+        self.assertEqual(
+            {item["id"] for item in category_response.data},
+            {self.product.id, pendant.id},
+        )
+
+    def test_product_response_includes_optional_3d_model_url(self):
+        response = self.client.get("/api/products/")
+        self.assertEqual(response.status_code, 200)
+        product = next(item for item in response.data if item["id"] == self.product.id)
+        self.assertIsNone(product["model_3d"])
