@@ -9,12 +9,27 @@ Run `./setup.sh` from the repository root. The storefront is at
 is at `http://localhost:8010/api/`, and the staff portal is at
 `http://localhost:8010/admin/`.
 
+The storefront routes API calls through its own `/api/` origin so forwarded
+frontend URLs work without pointing the browser at its own `localhost`. When
+running the React development server outside Docker, set
+`API_PROXY_TARGET=http://localhost:8010` to route those requests to Django.
+
+To load an optional local sample catalog, run
+`docker compose exec backend python manage.py seed_demo_catalog`. It adds up
+to 6 categories with 4 products each, curates six home-page recommendations,
+and generates local demo illustrations, photos, and sample 360° frames; these
+are generated demo views, not product photography. No Google image search
+results are downloaded.
+
 ## Customer features
 
 - Create an account and sign in with email and password.
-- Browse products, use coupon codes, and place demo checkouts.
-- View admin-uploaded image sequences as an interactive 360-degree product
-  view, and leave one purchase-verified rating/review per product.
+- Browse six home-page recommendations, then explore the paginated shop with
+  search and filters; view product details and reviews in a dialog.
+- Keep favorites on the Saved page and your bag on its own page across refreshes;
+  use coupon codes and place demo checkouts.
+- Rotate interactive 3D product previews with mouse or touch; leave one
+  purchase-verified rating/review per product.
 - View order status, carrier/tracking information, and status history.
 - Download invoices from My orders. Invoices are emailed when SMTP is
   configured and an email address is available.
@@ -27,10 +42,12 @@ or mobile OTP provider is connected yet.
 ## Staff management
 
 Sign in to Django admin with a staff account. Manage categories, products,
-product images and ordered 360-degree image frames, homepage sections/banners,
-offers, silver pricing, promo codes, orders, tracking updates, reviews, and
-return requests there. Product `Manual price` is an optional override; leave it
-blank to use the live silver-rate calculation.
+product photos, optional GLB models for exact 3D previews, ordered 360-degree
+image frames, homepage sections/banners, offers, silver pricing, promo codes,
+orders, tracking updates, reviews, and return requests there. Without a GLB
+model, the 3D viewer displays an illustrative model based on the product
+category. Product `Manual price` is an optional override; leave it blank to
+use the live silver-rate calculation.
 
 When staff change an order's fulfillment status, a customer-visible tracking
 event is created. Enter the carrier name, tracking number, tracking URL, and

@@ -2,7 +2,7 @@ from decimal import Decimal
 from datetime import timedelta
 
 from django.db import models
-from django.core.validators import MinValueValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.utils.text import slugify
 from django.utils import timezone
 
@@ -99,6 +99,13 @@ class Product(models.Model):
         blank=True,
         validators=[MinValueValidator(Decimal("0.01"))],
         help_text="Optional selling price override. Leave blank to use live silver pricing.",
+    )
+    model_3d = models.FileField(
+        upload_to="products/3d/",
+        blank=True,
+        null=True,
+        validators=[FileExtensionValidator(["glb"])],
+        help_text="Optional GLB 3D model for interactive product viewing.",
     )
     stock_quantity = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)

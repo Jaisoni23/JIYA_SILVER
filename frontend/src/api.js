@@ -1,4 +1,12 @@
-const API_BASE = process.env.REACT_APP_API_BASE || "http://localhost:8010/api";
+const API_BASE = process.env.REACT_APP_API_BASE || "/api";
+
+export function mediaUrl(url) {
+  if (!url) return "";
+  const parsed = new URL(url, window.location.origin);
+  return parsed.pathname.startsWith("/media/")
+    ? `${parsed.pathname}${parsed.search}${parsed.hash}`
+    : url;
+}
 
 async function request(path, options = {}) {
   const token = localStorage.getItem("jiya-token");
@@ -17,8 +25,11 @@ export async function getCategories() {
   return data;
 }
 
-export async function getProducts(categorySlug) {
-  const query = categorySlug ? `?category=${encodeURIComponent(categorySlug)}` : "";
+export async function getProducts(categorySlug, search) {
+  const params = new URLSearchParams();
+  if (categorySlug) params.set("category", categorySlug);
+  if (search) params.set("search", search);
+  const query = params.toString() ? `?${params.toString()}` : "";
   const { data } = await request(`/products/${query}`);
   return data;
 }

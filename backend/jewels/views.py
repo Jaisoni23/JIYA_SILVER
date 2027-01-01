@@ -67,6 +67,14 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         category_slug = self.request.query_params.get("category")
         if category_slug:
             qs = qs.filter(category__slug=category_slug)
+        search = self.request.query_params.get("search", "").strip()
+        if search:
+            qs = qs.filter(
+                Q(name__icontains=search)
+                | Q(sku__icontains=search)
+                | Q(description__icontains=search)
+                | Q(category__name__icontains=search)
+            ).distinct()
         return qs
 
 

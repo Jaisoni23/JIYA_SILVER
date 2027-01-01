@@ -69,6 +69,7 @@ class ProductSerializer(serializers.ModelSerializer):
             "net_weight_grams",
             "stock_quantity",
             "is_active",
+            "model_3d",
             "images",
             "spin_images",
             "final_price",

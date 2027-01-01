@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import "./App.css";
+import Product3DViewer from "./Product3DViewer";
 import {
   applyPromoCode,
   checkout,
@@ -12,13 +13,66 @@ import {
   getSections,
   login,
   logout,
+  mediaUrl,
   register,
   requestReturn,
   submitReview,
 } from "./api";
 
+const PRODUCTS_PER_PAGE = 12;
+
+function getCurrentPage() {
+  const path = window.location.pathname;
+  return ["/shop", "/saved", "/bag", "/account", "/signup"].includes(path)
+    ? path.slice(1)
+    : "home";
+}
+
+const PAGE_METADATA = {
+  home: {
+    title: "Sterling Silver Jewellery | Jiya Silver Jewels",
+    description: "Discover thoughtfully crafted 925 sterling silver jewellery at Jiya Silver Jewels. Shop rings, necklaces, earrings, bracelets, and keepsake gifts.",
+    indexable: true,
+  },
+  shop: {
+    title: "Shop Sterling Silver Jewellery | Jiya Silver Jewels",
+    description: "Explore Jiya Silver's collection of sterling silver rings, necklaces, earrings, bracelets, anklets, and pendants.",
+    indexable: true,
+  },
+  account: {
+    title: "Sign In | Jiya Silver Jewels",
+    description: "Sign in to your Jiya Silver Jewels account to check out and follow your orders.",
+    indexable: false,
+  },
+  signup: {
+    title: "Create an Account | Jiya Silver Jewels",
+    description: "Create a Jiya Silver Jewels account to check out and keep track of your orders.",
+    indexable: false,
+  },
+  bag: {
+    title: "Shopping Bag | Jiya Silver Jewels",
+    description: "Review the silver jewellery in your Jiya Silver shopping bag.",
+    indexable: false,
+  },
+  saved: {
+    title: "Saved Pieces | Jiya Silver Jewels",
+    description: "View the jewellery pieces you have saved at Jiya Silver Jewels.",
+    indexable: false,
+  },
+};
+
 function Money({ value }) {
   return <span>₹{Number(value || 0).toLocaleString("en-IN", { maximumFractionDigits: 2 })}</span>;
+}
+
+function getStoredValue(key, fallback) {
+  try {
+    const stored = localStorage.getItem(key);
+    return stored ? JSON.parse(stored) : fallback;
+  } catch {
+    localStorage.removeItem(key);
+    return fallback;
+  }
 }
 
 function getErrorMessage(data, fallback) {
@@ -31,17 +85,43 @@ function getErrorMessage(data, fallback) {
 }
 
 function App() {
+  const [currentPage, setCurrentPage] = useState(getCurrentPage);
+  const isShopPage = currentPage === "shop";
+  const isSavedPage = currentPage === "saved";
+  const isBagPage = currentPage === "bag";
   const [categories, setCategories] = useState([]);
   const [activeCategory, setActiveCategory] = useState("");
   const [products, setProducts] = useState([]);
+  const [knownProducts, setKnownProducts] = useState({});
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [searchInput, setSearchInput] = useState("");
+  const [appliedSearch, setAppliedSearch] = useState("");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [sortOption, setSortOption] = useState("featured");
+  const [catalogPage, setCatalogPage] = useState(1);
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sections, setSections] = useState([]);
   const [offers, setOffers] = useState([]);
-  const [cart, setCart] = useState({});
+  const [cart, setCart] = useState(() => {
+    const stored = getStoredValue("jiya-cart", {});
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? stored : {};
+  });
+  const [wishlist, setWishlist] = useState(
+    () => {
+      const stored = getStoredValue("jiya-wishlist", []);
+      return new Set(Array.isArray(stored) ? stored : []);
+    }
+  );
   const [user, setUser] = useState(() => {
     const savedUser = localStorage.getItem("jiya-user");
     return savedUser ? JSON.parse(savedUser) : null;
   });
-  const [authMode, setAuthMode] = useState("login");
+  const [authMode, setAuthMode] = useState(() => (
+    getCurrentPage() === "signup" ? "register" : "login"
+  ));
   const [authName, setAuthName] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
@@ -54,6 +134,11 @@ function App() {
   const [orderResult, setOrderResult] = useState(null);
   const [orders, setOrders] = useState([]);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [galleryMode, setGalleryMode] = useState("photos");
+  const galleryTouchStartXRef = useRef(null);
+  const closeProductButtonRef = useRef(null);
+  const productTriggerRef = useRef(null);
+  const [galleryIndex, setGalleryIndex] = useState(0);
   const [reviews, setReviews] = useState([]);
   const [reviewRating, setReviewRating] = useState("5");
   const [reviewComment, setReviewComment] = useState("");
@@ -65,15 +150,86 @@ function App() {
   const [loadError, setLoadError] = useState("");
 
   useEffect(() => {
-    Promise.all([getCategories(), getProducts(), getSections(), getOffers()])
-      .then(([categoryData, productData, sectionData, offerData]) => {
+    Promise.all([getCategories(), getSections(), getOffers()])
+      .then(([categoryData, sectionData, offerData]) => {
         setCategories(categoryData);
-        setProducts(productData);
         setSections(sectionData);
         setOffers(offerData);
       })
       .catch(() => setLoadError("We couldn't load the shop. Please refresh to try again."));
   }, []);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const page = getCurrentPage();
+      setCurrentPage(page);
+      if (page === "account") setAuthMode("login");
+      if (page === "signup") setAuthMode("register");
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
+  useEffect(() => {
+    const metadata = PAGE_METADATA[currentPage] || PAGE_METADATA.home;
+    const canonicalUrl = `${window.location.origin}${window.location.pathname}`;
+    document.title = metadata.title;
+
+    const updateMeta = (selector, attribute, value, tagName, identityAttribute, identityValue) => {
+      let element = document.head.querySelector(selector);
+      if (!element) {
+        element = document.createElement(tagName);
+        element.setAttribute(identityAttribute, identityValue);
+        document.head.appendChild(element);
+      }
+      element.setAttribute(attribute, value);
+    };
+
+    updateMeta('meta[name="description"]', "content", metadata.description, "meta", "name", "description");
+    updateMeta('meta[name="robots"]', "content", metadata.indexable ? "index, follow" : "noindex, nofollow", "meta", "name", "robots");
+    updateMeta('meta[property="og:title"]', "content", metadata.title, "meta", "property", "og:title");
+    updateMeta('meta[property="og:description"]', "content", metadata.description, "meta", "property", "og:description");
+    updateMeta('meta[property="og:url"]', "content", canonicalUrl, "meta", "property", "og:url");
+    updateMeta('meta[name="twitter:title"]', "content", metadata.title, "meta", "name", "twitter:title");
+    updateMeta('meta[name="twitter:description"]', "content", metadata.description, "meta", "name", "twitter:description");
+    updateMeta('link[rel="canonical"]', "href", canonicalUrl, "link", "rel", "canonical");
+  }, [currentPage]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setProductsLoading(true);
+    getProducts(activeCategory, appliedSearch)
+      .then((productData) => {
+        if (!cancelled) {
+          setProducts(productData);
+          setKnownProducts((current) => ({
+            ...current,
+            ...Object.fromEntries(productData.map((product) => [product.id, product])),
+          }));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setLoadError("We couldn't load these products. Please try again.");
+      })
+      .finally(() => {
+        if (!cancelled) setProductsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategory, appliedSearch]);
+
+  useEffect(() => {
+    localStorage.setItem("jiya-cart", JSON.stringify(cart));
+  }, [cart]);
+
+  useEffect(() => {
+    localStorage.setItem("jiya-wishlist", JSON.stringify([...wishlist]));
+  }, [wishlist]);
+
+  useEffect(() => {
+    setCatalogPage(1);
+  }, [activeCategory, appliedSearch, favoritesOnly, inStockOnly, maxPrice, minPrice, sortOption]);
 
   useEffect(() => {
     if (!user) {
@@ -88,17 +244,57 @@ function App() {
       .catch(() => setNotice("Could not load your orders."));
   }, [user]);
 
-  const visibleProducts = useMemo(
-    () =>
-      activeCategory
-        ? products.filter((product) => product.category === activeCategory)
-        : products,
-    [activeCategory, products]
+  const visibleProducts = useMemo(() => {
+    const filtered = products.filter((product) => {
+      const price = Number(product.final_price);
+      return (
+        (!minPrice || price >= Number(minPrice)) &&
+        (!maxPrice || price <= Number(maxPrice)) &&
+        (!inStockOnly || product.stock_quantity > 0) &&
+        (!favoritesOnly || wishlist.has(product.id))
+      );
+    });
+    if (sortOption === "price-low") {
+      filtered.sort((a, b) => Number(a.final_price) - Number(b.final_price));
+    } else if (sortOption === "price-high") {
+      filtered.sort((a, b) => Number(b.final_price) - Number(a.final_price));
+    } else if (sortOption === "name") {
+      filtered.sort((a, b) => a.name.localeCompare(b.name));
+    } else if (sortOption === "rating") {
+      filtered.sort((a, b) => Number(b.average_rating || 0) - Number(a.average_rating || 0));
+    }
+    return filtered;
+  }, [favoritesOnly, inStockOnly, maxPrice, minPrice, products, sortOption, wishlist]);
+
+  const totalPages = Math.max(1, Math.ceil(visibleProducts.length / PRODUCTS_PER_PAGE));
+  const paginatedProducts = visibleProducts.slice(
+    (catalogPage - 1) * PRODUCTS_PER_PAGE,
+    catalogPage * PRODUCTS_PER_PAGE
   );
+
+  useEffect(() => {
+    if (catalogPage > totalPages) setCatalogPage(totalPages);
+  }, [catalogPage, totalPages]);
+
+  const savedProducts = Object.values(knownProducts).filter((product) => wishlist.has(product.id));
+  const featuredProducts = useMemo(() => {
+    const configured = sections.find((section) => section.section_type === "featured_products");
+    if (configured?.products?.length) return configured.products.slice(0, 6);
+
+    const picks = [];
+    categories.forEach((category) => {
+      const product = products.find((item) => item.category === category.id);
+      if (product && !picks.some((pick) => pick.id === product.id)) picks.push(product);
+    });
+    products.forEach((product) => {
+      if (picks.length < 6 && !picks.some((pick) => pick.id === product.id)) picks.push(product);
+    });
+    return picks.slice(0, 6);
+  }, [categories, products, sections]);
 
   const cartItems = Object.entries(cart)
     .map(([id, quantity]) => ({
-      product: products.find((product) => String(product.id) === id),
+      product: knownProducts[id],
       quantity,
     }))
     .filter((item) => item.product);
@@ -107,6 +303,28 @@ function App() {
     0
   );
   const total = Math.max(subtotal - discountAmount, 0);
+  const selectedProductGallery = selectedProduct
+    ? (selectedProduct.images || []).map((image) => ({ ...image, isSpin: false }))
+    : [];
+
+  const handleGalleryTouchStart = (event) => {
+    galleryTouchStartXRef.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const handleGalleryTouchEnd = (event) => {
+    const startX = galleryTouchStartXRef.current;
+    const endX = event.changedTouches[0]?.clientX;
+    galleryTouchStartXRef.current = null;
+    if (startX === null || startX === undefined || endX === undefined || selectedProductGallery.length < 2) {
+      return;
+    }
+    const distance = endX - startX;
+    if (Math.abs(distance) < 40) return;
+    setGalleryIndex((index) => (
+      (index + (distance < 0 ? 1 : -1) + selectedProductGallery.length)
+      % selectedProductGallery.length
+    ));
+  };
 
   const updateCart = (productId, change) => {
     setCart((current) => {
@@ -116,7 +334,7 @@ function App() {
         delete next[productId];
         return next;
       }
-      const product = products.find((item) => item.id === productId);
+      const product = knownProducts[productId];
       if (product && nextQuantity > product.stock_quantity) {
         setNotice(`Only ${product.stock_quantity} of ${product.name} are in stock.`);
         return current;
@@ -125,6 +343,15 @@ function App() {
     });
     setDiscountAmount(0);
     setPromoMessage("");
+  };
+
+  const toggleWishlist = (productId) => {
+    setWishlist((current) => {
+      const next = new Set(current);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
   };
 
   const handleAuth = async (event) => {
@@ -146,6 +373,8 @@ function App() {
       setAuthPassword("");
       setAuthMessage("");
       setNotice(`Welcome${result.data.user.full_name ? `, ${result.data.user.full_name}` : ""}.`);
+      const next = new URLSearchParams(window.location.search).get("next");
+      if (next === "/bag") navigateTo("/bag");
     } catch {
       setAuthMessage("Couldn't connect to the shop. Please try again.");
     } finally {
@@ -191,7 +420,7 @@ function App() {
 
   const handleCheckout = async () => {
     if (!user) {
-      setNotice("Please sign in before checking out.");
+      navigateTo("/account?next=/bag");
       return;
     }
     setBusy(true);
@@ -212,9 +441,16 @@ function App() {
       setCart({});
       setDiscountAmount(0);
       setPromoCode("");
-      const [latestOrders, latestProducts] = await Promise.all([getOrders(), getProducts()]);
+      const [latestOrders, latestProducts] = await Promise.all([
+        getOrders(),
+        getProducts(activeCategory, appliedSearch),
+      ]);
       if (latestOrders.ok) setOrders(latestOrders.data);
       setProducts(latestProducts);
+      setKnownProducts((current) => ({
+        ...current,
+        ...Object.fromEntries(latestProducts.map((product) => [product.id, product])),
+      }));
       setNotice(
         data.invoice_email_sent
           ? `Order #${data.order_id} placed. Your invoice was emailed to ${user.email}.`
@@ -228,7 +464,11 @@ function App() {
   };
 
   const openProduct = async (product) => {
+    productTriggerRef.current = document.activeElement;
+    if (!isShopPage) navigateTo("/shop");
     setSelectedProduct(product);
+    setGalleryMode("photos");
+    setGalleryIndex(0);
     setReviewMessage("");
     try {
       const result = await getReviews(product.slug);
@@ -238,6 +478,24 @@ function App() {
       setReviews([]);
     }
   };
+
+  useEffect(() => {
+    if (!selectedProduct) return undefined;
+    const previousOverflow = document.body.style.overflow;
+    const closeOnEscape = (event) => {
+      if (event.key === "Escape") setSelectedProduct(null);
+    };
+    document.body.style.overflow = "hidden";
+    document.addEventListener("keydown", closeOnEscape);
+    closeProductButtonRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", closeOnEscape);
+      if (productTriggerRef.current && document.contains(productTriggerRef.current)) {
+        productTriggerRef.current.focus();
+      }
+    };
+  }, [selectedProduct]);
 
   const handleReview = async (event) => {
     event.preventDefault();
@@ -276,39 +534,94 @@ function App() {
     }
   };
 
+  const navigateTo = (path) => {
+    const destination = new URL(path, window.location.origin);
+    const { hash } = destination;
+    window.history.pushState({}, "", destination);
+    const page = getCurrentPage();
+    setCurrentPage(page);
+    if (page === "account") setAuthMode("login");
+    if (page === "signup") setAuthMode("register");
+    setMobileMenuOpen(false);
+    if (hash) {
+      setTimeout(() => {
+        const target = document.getElementById(hash);
+        if (typeof target?.scrollIntoView === "function") target.scrollIntoView({ behavior: "smooth" });
+      }, 0);
+    } else {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+  };
+
   return (
     <div className="store">
       <div className="announcement">Complimentary insured shipping on every order</div>
       <header className="site-header">
-        <a className="brand" href="#top" aria-label="Jiya Silver home">
+        <a
+          className="brand"
+          href="/"
+          onClick={(event) => { event.preventDefault(); navigateTo("/"); }}
+          aria-label="Jiya Silver home"
+        >
           <span className="brand-mark">J</span>
           <span>
             <strong>JIYA</strong>
             <small>SILVER JEWELS</small>
           </span>
         </a>
-        <nav className="header-nav" aria-label="Main navigation">
-          <a href="#collection">Shop</a>
-          <a href="#offers">Offers</a>
-          {user && <a href="#my-orders">My orders</a>}
+        <nav
+          className={`header-nav${mobileMenuOpen ? " is-open" : ""}`}
+          id="main-navigation"
+          aria-label="Main navigation"
+        >
+          <a href="/" onClick={(event) => { event.preventDefault(); navigateTo("/"); }}>Home</a>
+          <a href="/shop" onClick={(event) => { event.preventDefault(); navigateTo("/shop"); }}>Shop</a>
+          <a href="/saved" onClick={(event) => { event.preventDefault(); navigateTo("/saved"); }}>Saved ({wishlist.size})</a>
+          <a href="/bag" onClick={(event) => { event.preventDefault(); navigateTo("/bag"); }}>Bag ({cartItems.reduce((count, item) => count + item.quantity, 0)})</a>
+          <a href="/#offers" onClick={(event) => { event.preventDefault(); navigateTo("/#offers"); }}>Offers</a>
+          {!user && <a href="/signup" onClick={(event) => { event.preventDefault(); navigateTo("/signup"); }}>Create account</a>}
+          {user && <a href="/shop#my-orders" onClick={(event) => { event.preventDefault(); navigateTo("/shop#my-orders"); }}>My orders</a>}
         </nav>
+        <button
+          className="mobile-menu-toggle"
+          type="button"
+          aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={mobileMenuOpen}
+          aria-controls="main-navigation"
+          onClick={() => setMobileMenuOpen((open) => !open)}
+        >
+          {mobileMenuOpen ? "×" : "☰"}
+        </button>
         {user ? (
           <div className="signed-in">
             <span>{user.full_name || user.email}</span>
             <button className="text-button" onClick={handleLogout}>Sign out</button>
           </div>
         ) : (
-          <a className="header-sign-in" href="#account">Sign in</a>
+          <a
+            className="header-sign-in"
+            href="/account"
+            onClick={(event) => { event.preventDefault(); navigateTo("/account"); }}
+          >
+            Sign in
+          </a>
         )}
       </header>
 
       <main id="top">
-        <section className="hero">
+        {currentPage === "home" ? <section className="hero">
           <div className="hero-content">
             <p className="eyebrow">TIMELESS BY NATURE</p>
             <h1>Silver, made<br />to be <em>cherished.</em></h1>
             <p>Thoughtful pieces in beautiful silver, crafted for all the moments that matter.</p>
-            <a className="button button-dark" href="#collection">Explore the collection <span>↗</span></a>
+            <a
+              className="button button-dark"
+              href="/shop"
+              onClick={(event) => { event.preventDefault(); navigateTo("/shop"); }}
+            >
+              Explore the collection <span>↗</span>
+            </a>
           </div>
           <div className="hero-art" aria-hidden="true">
             <div className="hero-orbit orbit-one" />
@@ -316,7 +629,25 @@ function App() {
             <div className="hero-silver">✳</div>
             <span className="hero-caption">925<br />STERLING SILVER</span>
           </div>
-        </section>
+        </section> : isShopPage ? (
+          <section className="shop-page-heading">
+            <p className="eyebrow">THE JIYA COLLECTION</p>
+            <h1>Find your next keepsake.</h1>
+            <p>Explore every silver piece, made for the moments that matter.</p>
+          </section>
+        ) : isSavedPage ? (
+          <section className="shop-page-heading">
+            <p className="eyebrow">YOUR FAVORITES</p>
+            <h1>Saved pieces.</h1>
+            <p>Keep the pieces you love close, and come back to them anytime.</p>
+          </section>
+        ) : currentPage === "account" || currentPage === "signup" ? (
+          <section className="shop-page-heading">
+            <p className="eyebrow">YOUR JIYA ACCOUNT</p>
+            <h1>{authMode === "register" ? "Create your account." : "Welcome back."}</h1>
+            <p>Sign in or create an account to check out and follow your orders.</p>
+          </section>
+        ) : null}
 
         <div className="trust-row">
           <span>925 sterling silver</span><i />
@@ -328,40 +659,150 @@ function App() {
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {loadError && <div className="notice notice-error">{loadError}</div>}
 
-        {sections.filter((section) => section.section_type === "banner").map((section) => (
+        {currentPage === "home" && sections.filter((section) => section.section_type === "banner").map((section) => (
           <section className="feature-banner" key={section.id}>
-            {section.image && <img src={section.image} alt="" />}
+            {section.image && <img src={mediaUrl(section.image)} alt="" />}
             <div><p className="eyebrow">{section.subtitle}</p><h2>{section.title}</h2><p>{section.content}</p></div>
           </section>
         ))}
 
-        <section className="collection-section" id="collection">
+        {currentPage === "home" && (
+          <section className="featured-section collection-section" id="featured">
+            <div className="section-heading">
+              <div><p className="eyebrow">THE JIYA EDIT</p><h2>Recommended for you</h2></div>
+              <p>A few thoughtful favorites to start your discovery.</p>
+            </div>
+            {productsLoading && <p className="catalog-status" role="status">Finding a few favorites…</p>}
+            <div className="product-grid">
+              {!productsLoading && featuredProducts.map((product, index) => (
+                <article className="product-card" key={product.id}>
+                  <button
+                    className="product-image"
+                    onClick={() => navigateTo("/shop")}
+                    aria-label={`View ${product.name} in shop`}
+                  >
+                    {product.images?.[0]
+                      ? <img src={mediaUrl(product.images[0].image)} alt={product.images[0].alt_text || product.name} />
+                      : <span className={`placeholder-art art-${index % 4}`}><span>✳</span></span>}
+                  </button>
+                  <div className="product-details">
+                    <p className="product-category">{product.category_name}</p>
+                    <h3>{product.name}</h3>
+                    <div className="product-meta">
+                      <span className="product-price"><Money value={product.final_price} /></span>
+                      <span>{product.net_weight_grams} g</span>
+                    </div>
+                    <button
+                      className="button button-outline"
+                      type="button"
+                      onClick={() => navigateTo("/shop")}
+                    >
+                      View in shop
+                    </button>
+                  </div>
+                </article>
+              ))}
+              {!productsLoading && featuredProducts.length === 0 && (
+                <p className="empty-state">Our recommended pieces are on their way. Please check back soon.</p>
+              )}
+            </div>
+            <button className="button button-dark featured-shop-link" type="button" onClick={() => navigateTo("/shop")}>
+              Explore all pieces
+            </button>
+          </section>
+        )}
+
+        {isShopPage && <section className="collection-section" id="collection">
           <div className="section-heading">
             <div><p className="eyebrow">THE JIYA EDIT</p><h2>Made for your moments</h2></div>
             <p>Everyday keepsakes, with a little extra meaning.</p>
           </div>
+          <form
+            className="catalog-search"
+            role="search"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setAppliedSearch(searchInput.trim());
+              setFavoritesOnly(false);
+            }}
+          >
+            <label className="visually-hidden" htmlFor="catalog-search">Search products</label>
+            <input
+              id="catalog-search"
+              type="search"
+              placeholder="Search by name, description, SKU, or category"
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+            <button className="button button-dark" type="submit">Search</button>
+            {appliedSearch && (
+              <button
+                className="button button-outline"
+                type="button"
+                onClick={() => { setSearchInput(""); setAppliedSearch(""); }}
+              >
+                Clear
+              </button>
+            )}
+          </form>
           <nav className="category-tabs" aria-label="Product categories">
             <button className={!activeCategory ? "selected" : ""} onClick={() => setActiveCategory("")}>All pieces</button>
             {categories.map((category) => (
               <button
                 key={category.id}
-                className={activeCategory === category.id ? "selected" : ""}
-                onClick={() => setActiveCategory(category.id)}
+                className={activeCategory === category.slug ? "selected" : ""}
+                onClick={() => setActiveCategory(category.slug)}
               >
                 {category.name}
               </button>
             ))}
           </nav>
+          <div className="catalog-filters">
+            <label>Sort by
+              <select value={sortOption} onChange={(event) => setSortOption(event.target.value)}>
+                <option value="featured">Featured</option>
+                <option value="price-low">Price: low to high</option>
+                <option value="price-high">Price: high to low</option>
+                <option value="name">Name: A to Z</option>
+                <option value="rating">Top rated</option>
+              </select>
+            </label>
+            <label>Min price
+              <input type="number" min="0" value={minPrice} onChange={(event) => setMinPrice(event.target.value)} />
+            </label>
+            <label>Max price
+              <input type="number" min="0" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)} />
+            </label>
+            <label className="stock-filter"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /> In stock</label>
+            <button
+              className={`button ${favoritesOnly ? "button-dark" : "button-outline"}`}
+              type="button"
+              aria-pressed={favoritesOnly}
+              onClick={() => setFavoritesOnly((current) => !current)}
+            >
+              {favoritesOnly ? "Showing saved" : "Saved only"}
+            </button>
+          </div>
+          {productsLoading && <p className="catalog-status" role="status">Loading pieces…</p>}
           <div className="product-grid">
-            {visibleProducts.map((product, index) => (
+            {!productsLoading && paginatedProducts.map((product, index) => (
               <article className="product-card" key={product.id}>
                 <button className="product-image" onClick={() => openProduct(product)} aria-label={`View ${product.name}`}>
                   {product.images?.[0] ? (
-                    <img src={product.images[0].image} alt={product.images[0].alt_text || product.name} />
+                    <img src={mediaUrl(product.images[0].image)} alt={product.images[0].alt_text || product.name} />
                   ) : (
                     <span className={`placeholder-art art-${index % 4}`}><span>✳</span></span>
                   )}
                   {product.spin_images?.length > 1 && <span className="spin-badge">360° view</span>}
+                </button>
+                <button
+                  className={`wishlist-toggle${wishlist.has(product.id) ? " is-saved" : ""}`}
+                  type="button"
+                  aria-label={`${wishlist.has(product.id) ? "Remove" : "Save"} ${product.name} ${wishlist.has(product.id) ? "from" : "to"} wishlist`}
+                  aria-pressed={wishlist.has(product.id)}
+                  onClick={() => toggleWishlist(product.id)}
+                >
+                  {wishlist.has(product.id) ? "♥" : "♡"}
                 </button>
                 <div className="product-details">
                   <p className="product-category">{product.category_name}</p>
@@ -377,50 +818,172 @@ function App() {
                       disabled={product.stock_quantity < 1}
                       onClick={() => updateCart(product.id, 1)}
                     >
-                      {product.stock_quantity ? "Add to bag" : "Sold out"}
+                      {product.stock_quantity
+                        ? cart[product.id] ? `In bag: ${cart[product.id]}` : "Add to bag"
+                        : "Sold out"}
                     </button>
                   </div>
                 </div>
               </article>
             ))}
-            {visibleProducts.length === 0 && (
-              <p className="empty-state">Our next pieces are being prepared. Please check back soon.</p>
+            {!productsLoading && visibleProducts.length === 0 && (
+              <p className="empty-state">
+                {favoritesOnly && !wishlist.size
+                  ? "Save a piece you love and it will appear here."
+                  : appliedSearch || minPrice || maxPrice || inStockOnly || favoritesOnly
+                    ? "No pieces match those choices. Try adjusting your search or filters."
+                    : "Our next pieces are being prepared. Please check back soon."}
+              </p>
             )}
           </div>
-        </section>
+          {visibleProducts.length > PRODUCTS_PER_PAGE && (
+            <nav className="pagination" aria-label="Product pagination">
+              <span>
+                Showing {(catalogPage - 1) * PRODUCTS_PER_PAGE + 1}–
+                {Math.min(catalogPage * PRODUCTS_PER_PAGE, visibleProducts.length)} of {visibleProducts.length}
+              </span>
+              <div className="pagination-controls">
+                <button
+                  type="button"
+                  className="button button-outline"
+                  aria-label="Previous page"
+                  disabled={catalogPage === 1}
+                  onClick={() => setCatalogPage((page) => page - 1)}
+                >
+                  Previous
+                </button>
+                {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+                  <button
+                    type="button"
+                    className={`page-number${catalogPage === page ? " selected" : ""}`}
+                    aria-label={`Page ${page}`}
+                    aria-current={catalogPage === page ? "page" : undefined}
+                    key={page}
+                    onClick={() => setCatalogPage(page)}
+                  >
+                    {page}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className="button button-outline"
+                  aria-label="Next page"
+                  disabled={catalogPage === totalPages}
+                  onClick={() => setCatalogPage((page) => page + 1)}
+                >
+                  Next
+                </button>
+              </div>
+            </nav>
+          )}
+        </section>}
 
-        {selectedProduct && (
-          <section className="product-panel" aria-label={`${selectedProduct.name} product details`}>
-            <button className="close-panel" onClick={() => setSelectedProduct(null)} aria-label="Close product details">×</button>
+        {isSavedPage && <section className="saved-section" id="saved-pieces">
+          <div className="section-heading">
+            <div><p className="eyebrow">KEEP THE ONES YOU LOVE</p><h2>Saved pieces</h2></div>
+            <p>Your favorites stay here when you come back.</p>
+          </div>
+          {savedProducts.length ? (
+            <div className="saved-grid">
+              {savedProducts.map((product) => (
+                <article className="saved-item" key={product.id}>
+                  <button className="saved-item-image" onClick={() => openProduct(product)} aria-label={`View ${product.name}`}>
+                    {product.images?.[0]
+                      ? <img src={mediaUrl(product.images[0].image)} alt={product.images[0].alt_text || product.name} />
+                      : <span className="placeholder-art"><span>✳</span></span>}
+                  </button>
+                  <div><h3>{product.name}</h3><p><Money value={product.final_price} /></p></div>
+                  <button className="text-button" type="button" onClick={() => toggleWishlist(product.id)}>Remove</button>
+                </article>
+              ))}
+            </div>
+          ) : <p className="empty-state">Tap the heart on a product to save it for later.</p>}
+        </section>}
+
+        {isShopPage && selectedProduct && (
+          <div
+            className="product-modal-backdrop"
+            onMouseDown={(event) => {
+              if (event.target === event.currentTarget) setSelectedProduct(null);
+            }}
+          >
+          <section
+            className="product-panel product-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="product-modal-title"
+          >
+            <button
+              ref={closeProductButtonRef}
+              className="close-panel"
+              onClick={() => setSelectedProduct(null)}
+              aria-label="Close product details"
+            >
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M16 3 28 12 16 29 4 12 16 3Z" />
+                <path d="m12 15 8 7m0-7-8 7" />
+              </svg>
+            </button>
             <div className="detail-media">
-              {selectedProduct.spin_images?.length ? (
+              <div className="gallery-mode-tabs" aria-label="Product image view">
+                {selectedProduct.images?.length > 0 && (
+                  <button
+                    type="button"
+                    className={galleryMode === "photos" ? "selected" : ""}
+                    aria-pressed={galleryMode === "photos"}
+                    onClick={() => { setGalleryMode("photos"); setGalleryIndex(0); }}
+                  >
+                    Photos
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={galleryMode === "360" ? "selected" : ""}
+                  aria-pressed={galleryMode === "360"}
+                  onClick={() => { setGalleryMode("360"); setGalleryIndex(0); }}
+                >
+                  360° 3D View
+                </button>
+              </div>
+              {galleryMode === "360" ? (
+                <Product3DViewer
+                  product={selectedProduct}
+                  modelUrl={selectedProduct.model_3d ? mediaUrl(selectedProduct.model_3d) : ""}
+                />
+              ) : selectedProductGallery.length ? (
                 <>
                   <img
-                    className="spin-frame"
-                    src={selectedProduct.spin_images[0].image}
-                    alt={`${selectedProduct.name} 360 degree view`}
-                    onTouchMove={(event) => {
-                      const bounds = event.currentTarget.getBoundingClientRect();
-                      const frame = Math.min(
-                        selectedProduct.spin_images.length - 1,
-                        Math.max(0, Math.floor(((event.touches[0].clientX - bounds.left) / bounds.width) * selectedProduct.spin_images.length))
-                      );
-                      event.currentTarget.src = selectedProduct.spin_images[frame].image;
-                    }}
-                    onMouseMove={(event) => {
-                      if (event.buttons !== 1) return;
-                      const bounds = event.currentTarget.getBoundingClientRect();
-                      const frame = Math.min(
-                        selectedProduct.spin_images.length - 1,
-                        Math.max(0, Math.floor(((event.clientX - bounds.left) / bounds.width) * selectedProduct.spin_images.length))
-                      );
-                      event.currentTarget.src = selectedProduct.spin_images[frame].image;
-                    }}
+                    className="gallery-image"
+                    src={mediaUrl(selectedProductGallery[galleryIndex]?.image)}
+                    alt={selectedProductGallery[galleryIndex]?.alt_text || selectedProduct.name}
+                    draggable="false"
+                    onTouchStart={handleGalleryTouchStart}
+                    onTouchEnd={handleGalleryTouchEnd}
+                    onTouchCancel={() => { galleryTouchStartXRef.current = null; }}
                   />
-                  <p>Drag across the piece to explore its 360° view</p>
+                  {selectedProductGallery.length > 1 && (
+                    <>
+                      <div className="gallery-controls">
+                        <button
+                          type="button"
+                          aria-label="Previous product image"
+                          onClick={() => setGalleryIndex((galleryIndex + selectedProductGallery.length - 1) % selectedProductGallery.length)}
+                        >
+                          ‹
+                        </button>
+                        <span aria-live="polite">{galleryIndex + 1} / {selectedProductGallery.length}</span>
+                        <button
+                          type="button"
+                          aria-label="Next product image"
+                          onClick={() => setGalleryIndex((galleryIndex + 1) % selectedProductGallery.length)}
+                        >
+                          ›
+                        </button>
+                      </div>
+                      <p className="gallery-swipe-hint">Swipe to see more photos</p>
+                    </>
+                  )}
                 </>
-              ) : selectedProduct.images?.[0] ? (
-                <img src={selectedProduct.images[0].image} alt={selectedProduct.name} />
               ) : (
                 <div className="placeholder-art art-0"><span>✳</span></div>
               )}
@@ -428,8 +991,33 @@ function App() {
             <div className="detail-content">
               <p className="eyebrow">{selectedProduct.category_name} · {selectedProduct.net_weight_grams} g</p>
               <h2>{selectedProduct.name}</h2>
+              <button
+                className={`detail-favorite${wishlist.has(selectedProduct.id) ? " is-saved" : ""}`}
+                type="button"
+                aria-pressed={wishlist.has(selectedProduct.id)}
+                aria-label={`${wishlist.has(selectedProduct.id) ? "Remove" : "Save"} ${selectedProduct.name} ${wishlist.has(selectedProduct.id) ? "from" : "to"} favorites`}
+                onClick={() => toggleWishlist(selectedProduct.id)}
+              >
+                <span aria-hidden="true">{wishlist.has(selectedProduct.id) ? "♥" : "♡"}</span>
+                {wishlist.has(selectedProduct.id) ? "Saved to favorites" : "Save to favorites"}
+              </button>
               <p>{selectedProduct.description || "A thoughtful piece, crafted in sterling silver."}</p>
               <p className="detail-price"><Money value={selectedProduct.final_price} /></p>
+              <dl className="product-specs">
+                <div><dt>SKU</dt><dd>{selectedProduct.sku}</dd></div>
+                <div><dt>Weight</dt><dd>{selectedProduct.net_weight_grams} g</dd></div>
+                <div><dt>Availability</dt><dd>{selectedProduct.stock_quantity > 0 ? `${selectedProduct.stock_quantity} in stock` : "Sold out"}</dd></div>
+              </dl>
+              <button
+                className="button button-dark detail-add-button"
+                type="button"
+                disabled={selectedProduct.stock_quantity < 1}
+                onClick={() => updateCart(selectedProduct.id, 1)}
+              >
+                {selectedProduct.stock_quantity > 0
+                  ? cart[selectedProduct.id] ? `In bag: ${cart[selectedProduct.id]}` : "Add to bag"
+                  : "Sold out"}
+              </button>
               <p className="rating-summary">
                 {selectedProduct.average_rating
                   ? `★ ${Number(selectedProduct.average_rating).toFixed(1)} · ${selectedProduct.review_count} reviews`
@@ -460,9 +1048,10 @@ function App() {
               ) : <p className="muted">Sign in and purchase this piece to leave a verified review.</p>}
             </div>
           </section>
+          </div>
         )}
 
-        <section className="offers-section" id="offers">
+        {currentPage === "home" && <section className="offers-section" id="offers">
           <div className="section-heading">
             <div><p className="eyebrow">A LITTLE SOMETHING EXTRA</p><h2>Offers & updates</h2></div>
             <p>Find a thoughtful offer for a piece you'll treasure.</p>
@@ -471,25 +1060,35 @@ function App() {
             <div className="offer-grid">
               {offers.map((offer) => (
                 <article className="offer-card" key={offer.id}>
-                  {offer.image && <img src={offer.image} alt="" />}
+                  {offer.image && <img src={mediaUrl(offer.image)} alt="" />}
                   <div><h3>{offer.title}</h3><p>{offer.description}</p></div>
                 </article>
               ))}
             </div>
           ) : <div className="offer-placeholder"><span>✳</span><p>Thoughtful pieces. Special little surprises.</p></div>}
           <p className="coupon-hint">Have a coupon? Apply it in your bag at checkout.</p>
-        </section>
+        </section>}
 
-        <section className="account-section" id="account">
+        {(currentPage === "account" || currentPage === "signup") && <section className="account-section" id="account">
           <div className="section-heading">
-            <div><p className="eyebrow">YOUR JIYA ACCOUNT</p><h2>{user ? "Welcome back" : "A little more personal"}</h2></div>
+            <div><p className="eyebrow">YOUR JIYA ACCOUNT</p><h2>{user ? "Welcome back" : authMode === "register" ? "Create your account" : "A little more personal"}</h2></div>
             <p>Sign in to check out, track deliveries, and keep your invoices close.</p>
           </div>
           {!user ? (
             <div className="account-card">
               <div className="account-tabs">
-                <button className={authMode === "login" ? "active" : ""} onClick={() => { setAuthMode("login"); setAuthMessage(""); }}>Sign in</button>
-                <button className={authMode === "register" ? "active" : ""} onClick={() => { setAuthMode("register"); setAuthMessage(""); }}>Create account</button>
+                <button
+                  className={authMode === "login" ? "active" : ""}
+                  onClick={() => { setAuthMessage(""); navigateTo("/account"); }}
+                >
+                  Sign in
+                </button>
+                <button
+                  className={authMode === "register" ? "active" : ""}
+                  onClick={() => { setAuthMessage(""); navigateTo("/signup"); }}
+                >
+                  Create account
+                </button>
               </div>
               <form onSubmit={handleAuth}>
                 {authMode === "register" && (
@@ -510,9 +1109,9 @@ function App() {
               <button className="text-button" onClick={handleLogout}>Sign out</button>
             </div>
           )}
-        </section>
+        </section>}
 
-        {user && (
+        {isShopPage && user && (
           <section className="orders-section" id="my-orders">
             <div className="section-heading">
               <div><p className="eyebrow">YOUR PURCHASES</p><h2>My orders</h2></div>
@@ -570,7 +1169,7 @@ function App() {
           </section>
         )}
 
-        <section className="cart-section" id="bag">
+        {isBagPage && <section className="cart-section" id="bag">
           <div className="section-heading">
             <div><p className="eyebrow">YOUR SELECTION</p><h2>Your bag <span className="bag-count">{cartItems.reduce((count, item) => count + item.quantity, 0)}</span></h2></div>
             <p>Good things are worth taking home.</p>
@@ -597,24 +1196,40 @@ function App() {
               <span>Discount</span><span>− <Money value={discountAmount} /></span>
               <strong>Total</strong><strong><Money value={total} /></strong>
             </div>
-            <button className="button button-dark checkout-button" disabled={!cartItems.length || busy} onClick={handleCheckout}>
+            <button
+              className="button button-dark checkout-button"
+              disabled={!cartItems.length || (user && busy)}
+              onClick={user ? handleCheckout : () => navigateTo("/account?next=/bag")}
+            >
               {busy ? "Placing your order…" : user ? "Place order" : "Sign in to check out"}
             </button>
             {orderResult && <p className="order-success">Order #{orderResult.order_id} confirmed — total <Money value={orderResult.total} />.</p>}
             <small className="secure-note">Secure checkout · Invoice available in your account</small>
           </div>
-        </section>
+        </section>}
 
-        <section className="newsletter">
+        {currentPage === "home" && <section className="newsletter">
           <p className="eyebrow">A NOTE FROM JIYA</p>
           <h2>Some things are made to stay.</h2>
           <p>Discover considered silver pieces, chosen to become part of your story.</p>
-          <a className="button button-light" href="#collection">Find your piece</a>
-        </section>
+          <a
+            className="button button-light"
+            href="/shop"
+            onClick={(event) => { event.preventDefault(); navigateTo("/shop"); }}
+          >
+            Find your piece
+          </a>
+        </section>}
       </main>
 
       <footer className="site-footer">
-        <a className="brand footer-brand" href="#top"><span className="brand-mark">J</span><span><strong>JIYA</strong><small>SILVER JEWELS</small></span></a>
+        <a
+          className="brand footer-brand"
+          href="/"
+          onClick={(event) => { event.preventDefault(); navigateTo("/"); }}
+        >
+          <span className="brand-mark">J</span><span><strong>JIYA</strong><small>SILVER JEWELS</small></span>
+        </a>
         <span>Thoughtfully made, meant to be kept.</span>
         <span>© {new Date().getFullYear()} Jiya Silver Jewels</span>
       </footer>
