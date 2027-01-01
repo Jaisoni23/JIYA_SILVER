@@ -30,33 +30,33 @@ function getCurrentPage() {
 
 const PAGE_METADATA = {
   home: {
-    title: "Sterling Silver Jewellery | Jiya Silver Jewels",
-    description: "Discover thoughtfully crafted 925 sterling silver jewellery at Jiya Silver Jewels. Shop rings, necklaces, earrings, bracelets, and keepsake gifts.",
+    title: "RIYA SILVER JEWELS | Timeless Silver for Every Story",
+    description: "Discover the RIYA SILVER JEWELS demo edit: everyday silver pieces, meaningful gifts, and modern classics for every story.",
     indexable: true,
   },
   shop: {
-    title: "Shop Sterling Silver Jewellery | Jiya Silver Jewels",
-    description: "Explore Jiya Silver's collection of sterling silver rings, necklaces, earrings, bracelets, anklets, and pendants.",
+    title: "Shop Silver Jewellery | RIYA SILVER JEWELS",
+    description: "Explore the RIYA SILVER JEWELS demo catalogue of silver rings, necklaces, earrings, bracelets, anklets, and pendants.",
     indexable: true,
   },
   account: {
-    title: "Sign In | Jiya Silver Jewels",
-    description: "Sign in to your Jiya Silver Jewels account to check out and follow your orders.",
+    title: "Sign In | RIYA SILVER JEWELS",
+    description: "Sign in to the RIYA SILVER JEWELS demo storefront to check out and follow your orders.",
     indexable: false,
   },
   signup: {
-    title: "Create an Account | Jiya Silver Jewels",
-    description: "Create a Jiya Silver Jewels account to check out and keep track of your orders.",
+    title: "Create an Account | RIYA SILVER JEWELS",
+    description: "Create an account on the RIYA SILVER JEWELS demo storefront to check out and follow orders.",
     indexable: false,
   },
   bag: {
-    title: "Shopping Bag | Jiya Silver Jewels",
-    description: "Review the silver jewellery in your Jiya Silver shopping bag.",
+    title: "Shopping Bag | RIYA SILVER JEWELS",
+    description: "Review the silver jewellery in your RIYA SILVER JEWELS demo shopping bag.",
     indexable: false,
   },
   saved: {
-    title: "Saved Pieces | Jiya Silver Jewels",
-    description: "View the jewellery pieces you have saved at Jiya Silver Jewels.",
+    title: "Saved Pieces | RIYA SILVER JEWELS",
+    description: "View the jewellery pieces saved in this RIYA SILVER JEWELS demo storefront.",
     indexable: false,
   },
 };
@@ -103,6 +103,7 @@ function App() {
   const [catalogPage, setCatalogPage] = useState(1);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [announcementVisible, setAnnouncementVisible] = useState(true);
   const [sections, setSections] = useState([]);
   const [offers, setOffers] = useState([]);
   const [cart, setCart] = useState(() => {
@@ -189,9 +190,11 @@ function App() {
     updateMeta('meta[name="robots"]', "content", metadata.indexable ? "index, follow" : "noindex, nofollow", "meta", "name", "robots");
     updateMeta('meta[property="og:title"]', "content", metadata.title, "meta", "property", "og:title");
     updateMeta('meta[property="og:description"]', "content", metadata.description, "meta", "property", "og:description");
+    updateMeta('meta[property="og:type"]', "content", "website", "meta", "property", "og:type");
     updateMeta('meta[property="og:url"]', "content", canonicalUrl, "meta", "property", "og:url");
     updateMeta('meta[name="twitter:title"]', "content", metadata.title, "meta", "name", "twitter:title");
     updateMeta('meta[name="twitter:description"]', "content", metadata.description, "meta", "name", "twitter:description");
+    updateMeta('meta[name="twitter:card"]', "content", "summary_large_image", "meta", "name", "twitter:card");
     updateMeta('link[rel="canonical"]', "href", canonicalUrl, "link", "rel", "canonical");
   }, [currentPage]);
 
@@ -556,17 +559,22 @@ function App() {
 
   return (
     <div className="store">
-      <div className="announcement">Complimentary insured shipping on every order</div>
+      {announcementVisible && (
+        <div className="announcement">
+          <span>Demo offer · Free shipping across India on orders above ₹999</span>
+          <button type="button" aria-label="Dismiss announcement" onClick={() => setAnnouncementVisible(false)}>×</button>
+        </div>
+      )}
       <header className="site-header">
         <a
           className="brand"
           href="/"
           onClick={(event) => { event.preventDefault(); navigateTo("/"); }}
-          aria-label="Jiya Silver home"
+          aria-label="RIYA SILVER JEWELS home"
         >
-          <span className="brand-mark">J</span>
+          <span className="brand-mark">R</span>
           <span>
-            <strong>JIYA</strong>
+            <strong>RIYA</strong>
             <small>SILVER JEWELS</small>
           </span>
         </a>
@@ -612,28 +620,37 @@ function App() {
       <main id="top">
         {currentPage === "home" ? <section className="hero">
           <div className="hero-content">
-            <p className="eyebrow">TIMELESS BY NATURE</p>
-            <h1>Silver, made<br />to be <em>cherished.</em></h1>
-            <p>Thoughtful pieces in beautiful silver, crafted for all the moments that matter.</p>
-            <a
-              className="button button-dark"
-              href="/shop"
-              onClick={(event) => { event.preventDefault(); navigateTo("/shop"); }}
-            >
-              Explore the collection <span>↗</span>
-            </a>
+            <p className="eyebrow">925 SILVER · MADE TO SHINE</p>
+            <h1>Timeless Silver<br />for <em>Every Story.</em></h1>
+            <p>Everyday pieces, meaningful gifts, and modern classics crafted for your moments.</p>
+            <div className="hero-actions">
+              <a
+                className="button button-dark"
+                href="/shop"
+                onClick={(event) => { event.preventDefault(); navigateTo("/shop"); }}
+              >
+                Shop New Arrivals <span aria-hidden="true">↗</span>
+              </a>
+              <a
+                className="button button-outline"
+                href="/shop#collection"
+                onClick={(event) => { event.preventDefault(); navigateTo("/shop#collection"); }}
+              >
+                Explore Best Sellers
+              </a>
+            </div>
           </div>
           <div className="hero-art" aria-hidden="true">
             <div className="hero-orbit orbit-one" />
             <div className="hero-orbit orbit-two" />
-            <div className="hero-silver">✳</div>
-            <span className="hero-caption">925<br />STERLING SILVER</span>
+            <div className="hero-silver"><span className="hero-gem" /></div>
+            <span className="hero-caption">925<br />STERLING SILVER<br /><small>DEMO SPECIFICATION</small></span>
           </div>
         </section> : isShopPage ? (
           <section className="shop-page-heading">
-            <p className="eyebrow">THE JIYA COLLECTION</p>
+            <p className="eyebrow">THE RIYA EDIT · DEMO CATALOGUE</p>
             <h1>Find your next keepsake.</h1>
-            <p>Explore every silver piece, made for the moments that matter.</p>
+            <p>Explore the demo collection of silver pieces, made for the moments that matter.</p>
           </section>
         ) : isSavedPage ? (
           <section className="shop-page-heading">
@@ -643,21 +660,44 @@ function App() {
           </section>
         ) : currentPage === "account" || currentPage === "signup" ? (
           <section className="shop-page-heading">
-            <p className="eyebrow">YOUR JIYA ACCOUNT</p>
+            <p className="eyebrow">YOUR RIYA ACCOUNT</p>
             <h1>{authMode === "register" ? "Create your account." : "Welcome back."}</h1>
             <p>Sign in or create an account to check out and follow your orders.</p>
           </section>
         ) : null}
 
         <div className="trust-row">
-          <span>925 sterling silver</span><i />
-          <span>Made with care</span><i />
-          <span>7-day returns</span><i />
-          <span>Secure checkout</span>
+          <span><b aria-hidden="true">✧</b> 925 silver · demo specification</span><i />
+          <span><b aria-hidden="true">↗</b> India-wide shipping · demo estimate</span><i />
+          <span><b aria-hidden="true">↺</b> Easy returns · placeholder policy</span><i />
+          <span><b aria-hidden="true">◇</b> UPI / online · visual placeholder</span>
         </div>
 
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {loadError && <div className="notice notice-error">{loadError}</div>}
+
+        {currentPage === "home" && categories.length > 0 && (
+          <section className="home-categories">
+            <div className="section-heading">
+              <div><p className="eyebrow">A LITTLE SOMETHING FOR EVERY DAY</p><h2>Find your silver story</h2></div>
+              <p>Browse demo categories, then find the piece that feels like you.</p>
+            </div>
+            <div className="category-cards">
+              {categories.slice(0, 10).map((category, index) => (
+                <button
+                  type="button"
+                  className={`category-card category-card-${index % 5}`}
+                  key={category.id}
+                  onClick={() => { setActiveCategory(category.slug); navigateTo("/shop#collection"); }}
+                >
+                  <span className="category-card-mark" aria-hidden="true">R</span>
+                  <span>{category.name}</span>
+                  <small>Explore the edit <span aria-hidden="true">↗</span></small>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {currentPage === "home" && sections.filter((section) => section.section_type === "banner").map((section) => (
           <section className="feature-banner" key={section.id}>
@@ -669,7 +709,7 @@ function App() {
         {currentPage === "home" && (
           <section className="featured-section collection-section" id="featured">
             <div className="section-heading">
-              <div><p className="eyebrow">THE JIYA EDIT</p><h2>Recommended for you</h2></div>
+              <div><p className="eyebrow">THE RIYA EDIT · DEMO CATALOGUE</p><h2>Recommended for you</h2></div>
               <p>A few thoughtful favorites to start your discovery.</p>
             </div>
             {productsLoading && <p className="catalog-status" role="status">Finding a few favorites…</p>}
@@ -688,6 +728,15 @@ function App() {
                   <div className="product-details">
                     <p className="product-category">{product.category_name}</p>
                     <h3>{product.name}</h3>
+                    <p className="product-rating" aria-label={product.average_rating
+                      ? `Demo rating ${Number(product.average_rating).toFixed(1)} from ${product.review_count} reviews`
+                      : "No demo reviews yet"}>
+                      <span aria-hidden="true">★</span>{" "}
+                      {product.average_rating
+                        ? `${Number(product.average_rating).toFixed(1)} (${product.review_count})`
+                        : "New"}
+                      <small>Demo reviews</small>
+                    </p>
                     <div className="product-meta">
                       <span className="product-price"><Money value={product.final_price} /></span>
                       <span>{product.net_weight_grams} g</span>
@@ -714,7 +763,7 @@ function App() {
 
         {isShopPage && <section className="collection-section" id="collection">
           <div className="section-heading">
-            <div><p className="eyebrow">THE JIYA EDIT</p><h2>Made for your moments</h2></div>
+            <div><p className="eyebrow">THE RIYA EDIT · DEMO CATALOGUE</p><h2>Made for your moments</h2></div>
             <p>Everyday keepsakes, with a little extra meaning.</p>
           </div>
           <form
@@ -807,6 +856,15 @@ function App() {
                 <div className="product-details">
                   <p className="product-category">{product.category_name}</p>
                   <h3>{product.name}</h3>
+                  <p className="product-rating" aria-label={product.average_rating
+                    ? `Demo rating ${Number(product.average_rating).toFixed(1)} from ${product.review_count} reviews`
+                    : "No demo reviews yet"}>
+                    <span aria-hidden="true">★</span>{" "}
+                    {product.average_rating
+                      ? `${Number(product.average_rating).toFixed(1)} (${product.review_count})`
+                      : "New"}
+                    <small>Demo reviews</small>
+                  </p>
                   <div className="product-meta">
                     <span className="product-price"><Money value={product.final_price} /></span>
                     <span>{product.net_weight_grams} g</span>
@@ -1002,6 +1060,7 @@ function App() {
                 {wishlist.has(selectedProduct.id) ? "Saved to favorites" : "Save to favorites"}
               </button>
               <p>{selectedProduct.description || "A thoughtful piece, crafted in sterling silver."}</p>
+              <p className="demo-detail-note">Demo product · price, rating, and availability are placeholders.</p>
               <p className="detail-price"><Money value={selectedProduct.final_price} /></p>
               <dl className="product-specs">
                 <div><dt>SKU</dt><dd>{selectedProduct.sku}</dd></div>
@@ -1071,7 +1130,7 @@ function App() {
 
         {(currentPage === "account" || currentPage === "signup") && <section className="account-section" id="account">
           <div className="section-heading">
-            <div><p className="eyebrow">YOUR JIYA ACCOUNT</p><h2>{user ? "Welcome back" : authMode === "register" ? "Create your account" : "A little more personal"}</h2></div>
+            <div><p className="eyebrow">YOUR RIYA ACCOUNT</p><h2>{user ? "Welcome back" : authMode === "register" ? "Create your account" : "A little more personal"}</h2></div>
             <p>Sign in to check out, track deliveries, and keep your invoices close.</p>
           </div>
           {!user ? (
@@ -1124,7 +1183,7 @@ function App() {
                   <span className={`status-pill status-${order.fulfillment_status}`}>{order.fulfillment_status_label}</span>
                 </div>
                 <div className="tracking-summary">
-                  <strong>{order.carrier_name || "Jiya Silver delivery"}</strong>
+                  <strong>{order.carrier_name || "RIYA delivery demo"}</strong>
                   {order.tracking_number && <span>Tracking: {order.tracking_number}</span>}
                   {order.estimated_delivery && <span>Estimated delivery: {order.estimated_delivery}</span>}
                   {order.tracking_url && <a href={order.tracking_url} target="_blank" rel="noreferrer">Track with carrier ↗</a>}
@@ -1204,14 +1263,14 @@ function App() {
               {busy ? "Placing your order…" : user ? "Place order" : "Sign in to check out"}
             </button>
             {orderResult && <p className="order-success">Order #{orderResult.order_id} confirmed — total <Money value={orderResult.total} />.</p>}
-            <small className="secure-note">Secure checkout · Invoice available in your account</small>
+            <small className="secure-note">Checkout demonstration · Invoice tools available in your account</small>
           </div>
         </section>}
 
         {currentPage === "home" && <section className="newsletter">
-          <p className="eyebrow">A NOTE FROM JIYA</p>
+          <p className="eyebrow">A NOTE FROM RIYA</p>
           <h2>Some things are made to stay.</h2>
-          <p>Discover considered silver pieces, chosen to become part of your story.</p>
+          <p>Explore demo silver pieces, chosen to become part of your story.</p>
           <a
             className="button button-light"
             href="/shop"
@@ -1228,10 +1287,10 @@ function App() {
           href="/"
           onClick={(event) => { event.preventDefault(); navigateTo("/"); }}
         >
-          <span className="brand-mark">J</span><span><strong>JIYA</strong><small>SILVER JEWELS</small></span>
+          <span className="brand-mark">R</span><span><strong>RIYA</strong><small>SILVER JEWELS</small></span>
         </a>
-        <span>Thoughtfully made, meant to be kept.</span>
-        <span>© {new Date().getFullYear()} Jiya Silver Jewels</span>
+        <span>Timeless Silver for Every Story</span>
+        <span>Demo storefront · riyasilverjewels.com · © {new Date().getFullYear()} RIYA SILVER JEWELS</span>
       </footer>
     </div>
   );

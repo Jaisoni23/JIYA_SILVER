@@ -48,7 +48,7 @@ beforeEach(() => {
 test("renders the storefront and loads its catalog", async () => {
   render(<App />);
   await act(async () => { await Promise.resolve(); });
-  expect(screen.getByRole("heading", { name: /silver, made/i })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: /timeless silver for every story/i })).toBeInTheDocument();
   expect(getProducts).toHaveBeenCalled();
   expect(screen.getByRole("heading", { name: /recommended for you/i })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: /made for your moments/i })).not.toBeInTheDocument();
@@ -57,21 +57,31 @@ test("renders the storefront and loads its catalog", async () => {
 test("updates SEO metadata for public and private pages", async () => {
   render(<App />);
   await waitFor(() => {
-    expect(document.title).toBe("Sterling Silver Jewellery | Jiya Silver Jewels");
+    expect(document.title).toBe("RIYA SILVER JEWELS | Timeless Silver for Every Story");
   });
   expect(document.querySelector('meta[name="robots"]')).toHaveAttribute("content", "index, follow");
   expect(document.querySelector('link[rel="canonical"]')).toHaveAttribute("href", "http://localhost/");
+  expect(document.querySelector('meta[property="og:type"]')).toHaveAttribute("content", "website");
+  expect(document.querySelector('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
 
   fireEvent.click(screen.getByRole("link", { name: "Shop" }));
   await waitFor(() => {
-    expect(document.title).toBe("Shop Sterling Silver Jewellery | Jiya Silver Jewels");
+    expect(document.title).toBe("Shop Silver Jewellery | RIYA SILVER JEWELS");
   });
 
   fireEvent.click(screen.getByRole("link", { name: "Sign in" }));
   await waitFor(() => {
-    expect(document.title).toBe("Sign In | Jiya Silver Jewels");
+    expect(document.title).toBe("Sign In | RIYA SILVER JEWELS");
   });
   expect(document.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, nofollow");
+});
+
+test("dismisses the demo shipping announcement", async () => {
+  render(<App />);
+  await act(async () => { await Promise.resolve(); });
+  const announcement = screen.getByText(/demo offer · free shipping across india/i);
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss announcement" }));
+  expect(announcement).not.toBeInTheDocument();
 });
 
 test("shows email registration fields", async () => {
