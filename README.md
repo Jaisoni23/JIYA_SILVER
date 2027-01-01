@@ -4,22 +4,37 @@ React storefront with a Django REST API and PostgreSQL database.
 
 ## Run locally
 
-Run `./setup.sh` from the repository root. The storefront is at
-`http://localhost:3001` (port 3000 is used by another local service), the API
-is at `http://localhost:8010/api/`, and the staff portal is at
+Run this from the repository root on first launch and after code changes:
+
+```sh
+docker compose up -d --build
+```
+
+Compose starts PostgreSQL, applies Django migrations, creates the initial
+administrator if needed, loads the demo catalog and default silver pricing,
+then starts the storefront. The storefront is at `http://localhost:3001`, the
+API is at `http://localhost:8010/api/`, and the staff portal is at
 `http://localhost:8010/admin/`.
+
+On a new database, the generated administrator login and these links are
+written to the backend startup log. `docker compose up -d` runs detached, so
+show that output with `docker compose logs --no-log-prefix backend`. The
+password is generated once and is not reset on later starts. If an
+administrator already exists, its login is preserved.
+
+Copy `.env.example` to `.env` to override local defaults. The default database
+credentials and Django key are for local development only; set strong values
+before exposing the app outside your machine.
 
 The storefront routes API calls through its own `/api/` origin so forwarded
 frontend URLs work without pointing the browser at its own `localhost`. When
 running the React development server outside Docker, set
 `API_PROXY_TARGET=http://localhost:8010` to route those requests to Django.
 
-To load an optional local sample catalog, run
-`docker compose exec backend python manage.py seed_demo_catalog`. It adds up
-to 6 categories with 4 products each, curates six home-page recommendations,
-and generates local demo illustrations, photos, and sample 360° frames; these
-are generated demo views, not product photography. No Google image search
-results are downloaded.
+The first-run bootstrap loads up to 6 categories with 4 products each, curates
+six home-page recommendations, and generates local demo illustrations,
+photos, and sample 360° frames; these are generated demo views, not product
+photography. No Google image search results are downloaded.
 
 ## Customer features
 
